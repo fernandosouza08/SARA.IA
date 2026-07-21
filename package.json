@@ -1,0 +1,21 @@
+{
+  "name": "sarah-webapp",
+  "version": "1.0.0",
+  "description": "",
+  "main": "sw.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pessoalrhbh-debug/SARA.IA.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/pessoalrhbh-debug/SARA.IA/issues"
+  },
+  "homepage": "https://github.com/pessoalrhbh-debug/SARA.IA#readme"
+}

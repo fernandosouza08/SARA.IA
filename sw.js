@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   // Nunca cachear chamadas de API - sempre buscar da rede
-  if (event.request.url.includes('api.anthropic.com')) {
+  if (event.request.url.includes('/api/chat') || event.request.url.includes('/.netlify/functions/')) {
     return;
   }
   event.respondWith(

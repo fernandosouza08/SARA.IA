@@ -114,6 +114,18 @@
     color: var(--cyan);
   }
   #voice-toggle{ margin-left:10px; }
+  #voice-select{
+    display:none;
+    margin-left:8px;
+    max-width:118px;
+    background: var(--panel);
+    color: var(--text-dim);
+    border:1px solid var(--line);
+    border-radius:8px;
+    font-size:11px;
+    padding:6px 4px;
+  }
+  #voice-select.show{ display:inline-block; }
   #mic-btn.listening{
     background: rgba(255,80,80,0.12);
     border-color:#ff5050;
@@ -462,6 +474,7 @@
     <p>Assistente de IA · Nexus Tech</p>
   </div>
   <div class="header-tag">online</div>
+  <select id="voice-select" title="Escolher voz"></select>
   <button id="voice-toggle" class="icon-btn" title="Ativar voz da Sarah" onclick="toggleVoice()">🔇</button>
 </header>
 
@@ -524,16 +537,70 @@ const SYSTEM_PROMPT = `Você é Sarah, a assistente de IA oficial da Nexus Tech 
 
 // ================= VOZ: TEXTO -> FALA (TTS) =================
 let ptVoice = null;
+
+// Nomes conhecidos de vozes femininas em português (Android, iOS, Windows, Chrome)
+const FEMALE_NAME_HINTS = [
+  'luciana', 'joana', 'fernanda', 'maria', 'francisca', 'camila',
+  'vitória', 'vitoria', 'yara', 'raquel', 'female', 'mulher', 'feminina'
+];
+
+function scoreVoice(v){
+  const name = v.name.toLowerCase();
+  const isPt = v.lang && v.lang.toLowerCase().startsWith('pt');
+  const isPtBr = v.lang && v.lang.toLowerCase() === 'pt-br';
+  const hasFemaleHint = FEMALE_NAME_HINTS.some(h => name.includes(h));
+  const hasMaleHint = /ricardo|daniel|felipe|male\b|homem|masculin/i.test(name);
+  let score = 0;
+  if(isPtBr) score += 10;
+  else if(isPt) score += 5;
+  if(hasFemaleHint) score += 20;
+  if(hasMaleHint) score -= 30;
+  if(v.localService) score += 1;
+  return score;
+}
+
 function pickVoice(){
   const voices = speechSynthesis.getVoices();
-  ptVoice = voices.find(v => v.lang === 'pt-BR' && /female|mulher/i.test(v.name))
-        || voices.find(v => v.lang === 'pt-BR')
-        || voices.find(v => v.lang && v.lang.startsWith('pt'))
-        || null;
+  if(!voices.length) return;
+  const ranked = voices
+    .filter(v => v.lang && v.lang.toLowerCase().startsWith('pt'))
+    .sort((a,b) => scoreVoice(b) - scoreVoice(a));
+  ptVoice = ranked[0] || null;
+  populateVoiceSelect(ranked);
 }
+
+const voiceSelect = document.getElementById('voice-select');
+let voiceSelectFilled = false;
+function populateVoiceSelect(ranked){
+  if(voiceSelectFilled || !ranked.length) return;
+  voiceSelectFilled = true;
+  voiceSelect.innerHTML = '';
+  ranked.forEach((v, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = v.name.replace('Google ', '').replace('Microsoft ', '');
+    voiceSelect.appendChild(opt);
+  });
+  if(ranked.length > 1) voiceSelect.classList.add('show');
+  voiceSelect.onchange = () => {
+    ptVoice = ranked[voiceSelect.value];
+    if(voiceEnabled) speak('Oi, essa sou eu.');
+  };
+}
+
 if('speechSynthesis' in window){
   pickVoice();
   speechSynthesis.onvoiceschanged = pickVoice;
+  // Alguns navegadores (Chrome) só populam a lista de vozes de forma assíncrona
+  let voiceRetries = 0;
+  const voiceWait = setInterval(() => {
+    voiceRetries++;
+    if(ptVoice || voiceRetries > 15){
+      clearInterval(voiceWait);
+      return;
+    }
+    pickVoice();
+  }, 250);
 }
 
 function speak(text){
@@ -543,8 +610,10 @@ function speak(text){
   const utter = new SpeechSynthesisUtterance(clean);
   utter.lang = 'pt-BR';
   if(ptVoice) utter.voice = ptVoice;
-  utter.rate = 1.02;
-  utter.pitch = 1.08;
+  // Pitch mais alto ajuda a soar feminina mesmo quando o navegador só tem
+  // uma voz genérica em português (sem opção de voz feminina/masculina).
+  utter.rate = 1.0;
+  utter.pitch = ptVoice ? 1.15 : 1.35;
   speechSynthesis.speak(utter);
 }
 
@@ -778,15 +847,10 @@ async function sendMessage(){
   addTyping();
 
   try{
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 1000,
-        system: SYSTEM_PROMPT,
-        messages: history
-      })
+      body: JSON.stringify({ messages: history })
     });
 
     const data = await response.json();
